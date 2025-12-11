@@ -1,27 +1,51 @@
-// Names loaded dynamically from CSV
-let allNames = [];
+// State for each tab
+const tabState = {
+    static: {
+        allNames: [],
+        availableNames: [],
+        winners: [],
+        isSpinning: false,
+        spinInterval: null,
+        csvFile: 'name-list-static.csv'
+    },
+    dynamic: {
+        allNames: [],
+        availableNames: [],
+        winners: [],
+        isSpinning: false,
+        spinInterval: null,
+        csvFile: 'name-list.csv'
+    }
+};
 
-// State
-let availableNames = [];
-let winners = [];
-let isSpinning = false;
-let spinInterval = null;
-let currentWinnerIndex = 0;
+let activeTab = 'static';
 
 // DOM Elements
-const startBtn = document.getElementById('startBtn');
-const resetBtn = document.getElementById('resetBtn');
-const slotNames = document.getElementById('slotNames');
-const slotMachine = document.querySelector('.slot-machine');
-const status = document.getElementById('status');
-const participantList = document.getElementById('participantList');
-const participantCount = document.getElementById('participantCount');
 const confettiContainer = document.getElementById('confetti');
+const tabBtns = document.querySelectorAll('.tab-btn');
+const tabContents = document.querySelectorAll('.tab-content');
+
+// Get tab-specific elements
+function getElements(tabId) {
+    return {
+        startBtn: document.getElementById(`startBtn-${tabId}`),
+        resetBtn: document.getElementById(`resetBtn-${tabId}`),
+        slotNames: document.getElementById(`slotNames-${tabId}`),
+        slotMachine: document.querySelector(`#tab-${tabId} .slot-machine`),
+        status: document.getElementById(`status-${tabId}`),
+        participantList: document.getElementById(`participantList-${tabId}`),
+        participantCount: document.getElementById(`participantCount-${tabId}`),
+        winnerSlot: document.getElementById(`winner1-${tabId}`)
+    };
+}
 
 // Load names from CSV file
-async function loadNamesFromCSV() {
+async function loadNamesFromCSV(tabId) {
+    const state = tabState[tabId];
+    const elements = getElements(tabId);
+    
     try {
-        const response = await fetch('name-list.csv');
+        const response = await fetch(state.csvFile);
         if (!response.ok) {
             throw new Error('Failed to load CSV file');
         }
@@ -33,56 +57,100 @@ async function loadNamesFromCSV() {
             .map(line => line.trim())
             .filter(line => line.length > 0);
         
-        allNames = names;
-        availableNames = [...allNames];
+        state.allNames = names;
+        state.availableNames = [...names];
         
         return names;
     } catch (error) {
         console.error('Error loading CSV:', error);
-        updateStatus('❌ Error loading participant list. Please refresh the page.', true);
+        updateStatus(tabId, '❌ Error loading participant list. Please refresh the page.', true);
         return [];
     }
 }
 
-// Initialize
+// Initialize a tab
+async function initTab(tabId) {
+    const elements = getElements(tabId);
+    updateStatus(tabId, '⏳ Loading participants...');
+    elements.startBtn.disabled = true;
+    
+    await loadNamesFromCSV(tabId);
+    
+    if (tabState[tabId].allNames.length > 0) {
+        renderParticipants(tabId);
+        updateStatus(tabId, '');
+        elements.startBtn.disabled = false;
+    }
+}
+
+// Initialize all tabs
 async function init() {
-    updateStatus('⏳ Loading participants...');
-    startBtn.disabled = true;
+    await initTab('static');
+    await initTab('dynamic');
     
-    await loadNamesFromCSV();
+    // Set up event listeners for tabs
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
     
-    if (allNames.length > 0) {
-        renderParticipants();
-        updateStatus('Click "Start Draw" to pick the first winner!');
-        startBtn.disabled = false;
+    // Set up event listeners for each tab's buttons
+    ['static', 'dynamic'].forEach(tabId => {
+        const elements = getElements(tabId);
+        elements.startBtn.addEventListener('click', () => startSpin(tabId));
+        elements.resetBtn.addEventListener('click', () => resetRaffle(tabId));
+    });
+}
+
+// Switch between tabs
+function switchTab(tabId) {
+    activeTab = tabId;
+    
+    tabBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabId);
+    });
+    
+    tabContents.forEach(content => {
+        content.classList.toggle('active', content.id === `tab-${tabId}`);
+    });
+    
+    // Update main title based on tab
+    const mainTitle = document.getElementById('mainTitle');
+    if (tabId === 'static') {
+        mainTitle.textContent = 'Bike Winner of the night  🎉';
+    } else {
+        mainTitle.textContent = 'Grand Raffle Draw 🎉';
     }
 }
 
 // Render participant list
-function renderParticipants() {
-    participantList.innerHTML = '';
-    participantCount.textContent = allNames.length;
+function renderParticipants(tabId) {
+    const state = tabState[tabId];
+    const elements = getElements(tabId);
+    
+    elements.participantList.innerHTML = '';
+    elements.participantCount.textContent = state.allNames.length;
 
-    allNames.forEach(name => {
+    state.allNames.forEach(name => {
         const tag = document.createElement('span');
         tag.className = 'participant-tag';
         tag.textContent = name;
-        tag.id = `participant-${name.replace(/\s+/g, '-')}`;
+        tag.id = `participant-${tabId}-${name.replace(/\s+/g, '-')}`;
 
-        if (winners.includes(name)) {
+        if (state.winners.includes(name)) {
             tag.classList.add('winner');
-        } else if (!availableNames.includes(name)) {
+        } else if (!state.availableNames.includes(name)) {
             tag.classList.add('eliminated');
         }
 
-        participantList.appendChild(tag);
+        elements.participantList.appendChild(tag);
     });
 }
 
 // Update status message
-function updateStatus(message, highlight = false) {
-    status.innerHTML = `<p>${message}</p>`;
-    status.classList.toggle('highlight', highlight);
+function updateStatus(tabId, message, highlight = false) {
+    const elements = getElements(tabId);
+    elements.status.innerHTML = `<p>${message}</p>`;
+    elements.status.classList.toggle('highlight', highlight);
 }
 
 // Shuffle array
@@ -97,7 +165,7 @@ function shuffleArray(array) {
 
 // Create confetti
 function createConfetti() {
-    const colors = ['#f39c12', '#e74c3c', '#9b59b6', '#3498db', '#2ecc71', '#1abc9c'];
+    const colors = ['#d4af37', '#f5d76e', '#c9a227', '#b8972e', '#e8c252', '#ffd700'];
     
     for (let i = 0; i < 100; i++) {
         setTimeout(() => {
@@ -124,28 +192,29 @@ function createConfetti() {
 }
 
 // Start spinning animation
-function startSpin() {
-    if (isSpinning || availableNames.length === 0) return;
+function startSpin(tabId) {
+    const state = tabState[tabId];
+    const elements = getElements(tabId);
     
-    isSpinning = true;
-    startBtn.disabled = true;
-    slotMachine.classList.add('spinning');
+    if (state.isSpinning || state.availableNames.length === 0) return;
     
-    const ordinalSuffix = ['st', 'nd', 'rd'][currentWinnerIndex] || 'th';
-    updateStatus(`🎰 Spinning for the ${currentWinnerIndex + 1}${ordinalSuffix} winner...`, true);
+    state.isSpinning = true;
+    elements.startBtn.disabled = true;
+    elements.slotMachine.classList.add('spinning');
+    
+    updateStatus(tabId, `🎰 Spinning for the winner...`, true);
     
     // Shuffle names for display
-    let displayNames = shuffleArray(availableNames);
+    let displayNames = shuffleArray(state.availableNames);
     let displayIndex = 0;
     
     // Fast spinning phase
     const spinDuration = 3000 + Math.random() * 2000; // 3-5 seconds
     const startTime = Date.now();
     
-    // Play sound effect (visual feedback instead since we can't use audio easily)
     let speed = 50;
     
-    spinInterval = setInterval(() => {
+    state.spinInterval = setInterval(() => {
         const elapsed = Date.now() - startTime;
         const progress = elapsed / spinDuration;
         
@@ -159,116 +228,101 @@ function startSpin() {
         
         // Update displayed name
         displayIndex = (displayIndex + 1) % displayNames.length;
-        slotNames.innerHTML = `<div class="name-item">${displayNames[displayIndex]}</div>`;
+        elements.slotNames.innerHTML = `<div class="name-item">${displayNames[displayIndex]}</div>`;
         
         // Check if spin is complete
         if (elapsed >= spinDuration) {
-            stopSpin();
+            stopSpin(tabId);
         }
     }, speed);
     
     // Ensure spin stops after max duration
     setTimeout(() => {
-        if (isSpinning) {
-            stopSpin();
+        if (state.isSpinning) {
+            stopSpin(tabId);
         }
     }, spinDuration + 500);
 }
 
 // Stop spinning and reveal winner
-function stopSpin() {
-    clearInterval(spinInterval);
-    isSpinning = false;
-    slotMachine.classList.remove('spinning');
+function stopSpin(tabId) {
+    const state = tabState[tabId];
+    const elements = getElements(tabId);
+    
+    clearInterval(state.spinInterval);
+    state.isSpinning = false;
+    elements.slotMachine.classList.remove('spinning');
     
     // Select random winner
-    const winnerIndex = Math.floor(Math.random() * availableNames.length);
-    const winner = availableNames[winnerIndex];
+    const winnerIndex = Math.floor(Math.random() * state.availableNames.length);
+    const winner = state.availableNames[winnerIndex];
     
     // Add to winners
-    winners.push(winner);
+    state.winners.push(winner);
     
     // Remove from available
-    availableNames = availableNames.filter(name => name !== winner);
+    state.availableNames = state.availableNames.filter(name => name !== winner);
     
     // Update slot display
-    slotNames.innerHTML = `<div class="name-item">🎉 ${winner} 🎉</div>`;
+    elements.slotNames.innerHTML = `<div class="name-item">🎉 ${winner} 🎉</div>`;
     
     // Update winner slot
-    const winnerSlot = document.getElementById(`winner${currentWinnerIndex + 1}`);
-    winnerSlot.querySelector('.winner-name').textContent = winner;
-    winnerSlot.classList.add('revealed');
-    winnerSlot.classList.add('celebration');
+    elements.winnerSlot.querySelector('.winner-name').textContent = winner;
+    elements.winnerSlot.classList.add('revealed');
+    elements.winnerSlot.classList.add('celebration');
     
     // Remove celebration class after animation
     setTimeout(() => {
-        winnerSlot.classList.remove('celebration');
+        elements.winnerSlot.classList.remove('celebration');
     }, 500);
     
     // Update participant list
-    renderParticipants();
+    renderParticipants(tabId);
     
     // Create confetti
     createConfetti();
     
-    // Increment winner index
-    currentWinnerIndex++;
-    
     // Update status and button
-    const ordinalSuffix = ['st', 'nd', 'rd'][currentWinnerIndex - 1] || 'th';
+    updateStatus(tabId, `🏆 Congratulations ${winner}! You are the winner! 🏆`, true);
+    elements.startBtn.style.display = 'none';
+    elements.resetBtn.style.display = 'inline-block';
     
-    if (currentWinnerIndex < 3) {
-        const nextOrdinal = ['st', 'nd', 'rd'][currentWinnerIndex] || 'th';
-        updateStatus(`🎊 ${winner} is the ${currentWinnerIndex}${ordinalSuffix} winner! Click to draw the ${currentWinnerIndex + 1}${nextOrdinal} winner!`, true);
-        startBtn.disabled = false;
-        startBtn.querySelector('.btn-text').textContent = `🎲 Draw ${currentWinnerIndex + 1}${nextOrdinal} Winner`;
-    } else {
-        updateStatus(`🏆 All 3 winners have been drawn! Congratulations to all! 🏆`, true);
-        startBtn.style.display = 'none';
-        resetBtn.style.display = 'inline-block';
-        
-        // Final celebration
-        setTimeout(() => {
-            createConfetti();
-        }, 1000);
-    }
+    // Extra celebration
+    setTimeout(() => {
+        createConfetti();
+    }, 1000);
 }
 
 // Reset the raffle
-async function resetRaffle() {
+async function resetRaffle(tabId) {
+    const state = tabState[tabId];
+    const elements = getElements(tabId);
+    
     // Reload names from CSV in case it was updated
-    await loadNamesFromCSV();
+    await loadNamesFromCSV(tabId);
     
-    winners = [];
-    currentWinnerIndex = 0;
-    isSpinning = false;
+    state.winners = [];
+    state.isSpinning = false;
     
-    // Reset winner slots
-    for (let i = 1; i <= 3; i++) {
-        const slot = document.getElementById(`winner${i}`);
-        slot.classList.remove('revealed');
-        slot.querySelector('.winner-name').textContent = '???';
-    }
+    // Reset winner slot
+    elements.winnerSlot.classList.remove('revealed');
+    elements.winnerSlot.querySelector('.winner-name').textContent = '???';
     
     // Reset slot machine
-    slotNames.innerHTML = '<div class="name-item">Click Start to Begin!</div>';
+    elements.slotNames.innerHTML = '<div class="name-item">Click Start to Begin!</div>';
     
     // Reset buttons
-    startBtn.style.display = 'inline-block';
-    startBtn.disabled = false;
-    startBtn.querySelector('.btn-text').textContent = '🎲 Start Draw';
-    resetBtn.style.display = 'none';
+    elements.startBtn.style.display = 'inline-block';
+    elements.startBtn.disabled = false;
+    elements.startBtn.querySelector('.btn-text').textContent = '🎲 Start Draw';
+    elements.resetBtn.style.display = 'none';
     
     // Reset participants
-    renderParticipants();
+    renderParticipants(tabId);
     
     // Reset status
-    updateStatus('Click "Start Draw" to pick the first winner!');
+    updateStatus(tabId, '');
 }
-
-// Event Listeners
-startBtn.addEventListener('click', startSpin);
-resetBtn.addEventListener('click', resetRaffle);
 
 // Initialize on load
 init();
