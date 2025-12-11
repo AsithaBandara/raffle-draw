@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎉 Raffle Draw 🎉</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <div class="confetti-container" id="confetti"></div>
+        
+        <header>
+            <h1>🎰 Raffle Draw 🎰</h1>
+            <p class="subtitle">3 Lucky Winners!</p>
+        </header>
+
+        <div class="winners-display">
+            <div class="winner-slot" id="winner1">
+                <div class="winner-badge">🥇 1st Winner</div>
+                <div class="winner-name">???</div>
+            </div>
+            <div class="winner-slot" id="winner2">
+                <div class="winner-badge">🥈 2nd Winner</div>
+                <div class="winner-name">???</div>
+            </div>
+            <div class="winner-slot" id="winner3">
+                <div class="winner-badge">🥉 3rd Winner</div>
+                <div class="winner-name">???</div>
+            </div>
+        </div>
+
+        <div class="slot-machine">
+            <div class="slot-window">
+                <div class="slot-names" id="slotNames">
+                    <div class="name-item">Click Start to Begin!</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn" class="btn btn-start">
+                <span class="btn-text">🎲 Start Draw</span>
+            </button>
+            <button id="resetBtn" class="btn btn-reset" style="display: none;">
+                <span class="btn-text">🔄 Reset</span>
+            </button>
+        </div>
+
+        <div class="status" id="status">
+            <p>Click "Start Draw" to pick the first winner!</p>
+        </div>
+
+        <div class="participants">
+            <h3>📋 Participants (<span id="participantCount">0</span>)</h3>
+            <div class="participant-list" id="participantList"></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
